@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   connectToPlc,
@@ -6,6 +5,7 @@ import {
   setPlcAvailability,
 } from "./services/plcSimulation";
 import "./App.css";
+import { useConnectionLogs } from "./hooks/useConnectionLogs";
 
 type ConnectionStatus =
   | "idle"
@@ -34,11 +34,11 @@ function App() {
   const [message, setMessage] = useState("");
   const [latency, setLatency] = useState<number | null>(null);
   const [loopCount, setLoopCount] = useState(0);
-  const [lastHeartbeat, setLastHeartbeat] =
-    useState<Date | null>(null);
+  const [lastHeartbeat, setLastHeartbeat] = useState<Date | null>(null);
   const [plcAvailable, setPlcAvailable] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
   const [autoReconnect, setAutoReconnect] = useState(true);
+  const { logs, addLog, clearLogs } = useConnectionLogs();
 
   // Loop counter
   useEffect(() => {
@@ -52,6 +52,7 @@ function App() {
   }, [status]);
 
   // Heartbeat monitoring
+
   useEffect(() => {
     if (status !== "connected") return;
 
@@ -59,11 +60,18 @@ function App() {
     let timer: ReturnType<typeof setTimeout>;
 
     const handleConnectionLoss = (errorMessage: string) => {
+      addLog("ERROR", errorMessage);
+
       setLatency(null);
       setRetryCount(0);
       setMessage(errorMessage);
 
-      setStatus(autoReconnect ? "reconnecting" : "error");
+      if (autoReconnect) {
+        addLog("WARN", "Automatic reconnection initiated");
+        setStatus("reconnecting");
+      } else {
+        setStatus("error");
+      }
     };
 
     const runHeartbeat = async () => {
@@ -76,19 +84,16 @@ function App() {
           setLatency(result.latencyMs);
           setLastHeartbeat(new Date());
 
-          timer = setTimeout(
-            runHeartbeat,
-            HEARTBEAT_INTERVAL,
-          );
+          addLog("SUCCESS", `Heartbeat successful (${result.latencyMs} ms)`);
+
+          timer = setTimeout(runHeartbeat, HEARTBEAT_INTERVAL);
         } else {
           handleConnectionLoss(result.message);
         }
       } catch {
         if (cancelled) return;
 
-        handleConnectionLoss(
-          "Heartbeat kontrolünde hata oluştu.",
-        );
+        handleConnectionLoss("Heartbeat kontrolünde hata oluştu.");
       }
     };
 
@@ -98,9 +103,10 @@ function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [status, ipAddress, autoReconnect]);
+  }, [status, ipAddress, autoReconnect, addLog]);
 
   // Automatic reconnection
+
   useEffect(() => {
     if (status !== "reconnecting") return;
     if (!autoReconnect) return;
@@ -108,23 +114,29 @@ function App() {
 
     let cancelled = false;
 
-    const delay =
-      BASE_RETRY_DELAY * Math.pow(2, retryCount);
+    const delay = BASE_RETRY_DELAY * Math.pow(2, retryCount);
 
-    const handleRetryFailure = () => {
+    const handleRetryFailure = (reason: string) => {
       const nextRetry = retryCount + 1;
+
+      addLog("ERROR", `Reconnect attempt ${nextRetry} failed: ${reason}`);
 
       setRetryCount(nextRetry);
 
       if (nextRetry >= MAX_RETRIES) {
         setStatus("error");
+
         setMessage(
           "Otomatik bağlantı başarısız: maksimum deneme sayısına ulaşıldı.",
         );
+
+        addLog("ERROR", "Maximum retry limit reached");
       }
     };
 
     const timer = setTimeout(async () => {
+      addLog("INFO", `Reconnect attempt ${retryCount + 1}/${MAX_RETRIES}`);
+
       try {
         const result = await connectToPlc(ipAddress);
 
@@ -137,16 +149,19 @@ function App() {
           setRetryCount(0);
           setLoopCount(0);
 
-          setMessage(
-            `PLC bağlantısı yeniden kuruldu: ${result.ip}`,
+          setMessage(`PLC bağlantısı yeniden kuruldu: ${result.ip}`);
+
+          addLog(
+            "SUCCESS",
+            `PLC reconnected after ${retryCount + 1} attempt(s)`,
           );
         } else {
-          handleRetryFailure();
+          handleRetryFailure(result.message);
         }
       } catch {
         if (cancelled) return;
 
-        handleRetryFailure();
+        handleRetryFailure("Unexpected connection error");
       }
     }, delay);
 
@@ -154,9 +169,8 @@ function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [status, retryCount, ipAddress, autoReconnect]);
+  }, [status, retryCount, ipAddress, autoReconnect, addLog]);
 
-  // Manual connection
   const handleConnect = async () => {
     if (
       status === "connecting" ||
@@ -173,6 +187,8 @@ function App() {
     setLatency(null);
     setLoopCount(0);
 
+    addLog("INFO", `Connecting to ${ipAddress}`);
+
     try {
       const result = await connectToPlc(ipAddress);
 
@@ -180,24 +196,31 @@ function App() {
 
       if (result.success) {
         setStatus("connected");
-        setMessage(
-          `PLC bağlantısı başarılı: ${result.ip}`,
-        );
+        setMessage(`PLC bağlantısı başarılı: ${result.ip}`);
+
+        addLog("SUCCESS", `Connected to ${result.ip} (${result.latencyMs} ms)`);
       } else {
         setStatus("error");
         setMessage(result.message);
+
+        addLog("ERROR", result.message);
       }
     } catch {
       setStatus("error");
       setLatency(null);
-      setMessage(
-        "Beklenmeyen bir bağlantı hatası oluştu.",
-      );
+      setMessage("Beklenmeyen bir bağlantı hatası oluştu.");
+
+      addLog("ERROR", "Unexpected connection error");
     }
   };
 
-  // Manual disconnection and retry cancellation
   const handleDisconnect = () => {
+    if (status === "reconnecting") {
+      addLog("WARN", "Automatic reconnection cancelled");
+    } else {
+      addLog("INFO", "PLC manually disconnected");
+    }
+
     setMessage(
       status === "reconnecting"
         ? "Otomatik bağlantı denemeleri iptal edildi."
@@ -217,6 +240,12 @@ function App() {
 
     setPlcAvailability(nextAvailability);
     setPlcAvailable(nextAvailability);
+
+    if (nextAvailability) {
+      addLog("INFO", "PLC availability restored");
+    } else {
+      addLog("WARN", "PLC failure simulated");
+    }
   };
 
   const isConnectionActive =
@@ -235,55 +264,38 @@ function App() {
             <p>Industrial Connection Simulator</p>
           </div>
 
-          <span className="simulation-badge">
-            SIMULATION
-          </span>
+          <span className="simulation-badge">SIMULATION</span>
         </header>
 
         <div className="form-section">
-          <label htmlFor="plc-ip">
-            PLC IP Address
-          </label>
+          <label htmlFor="plc-ip">PLC IP Address</label>
 
           <div className="input-group">
             <input
               id="plc-ip"
               type="text"
               value={ipAddress}
-              onChange={(event) =>
-                setIpAddress(event.target.value)
-              }
+              onChange={(event) => setIpAddress(event.target.value)}
               placeholder="192.168.1.166"
               disabled={isConnectionActive}
             />
 
-            {status === "connected" ||
-            status === "reconnecting" ? (
-              <button
-                className="disconnect-button"
-                onClick={handleDisconnect}
-              >
-                {status === "reconnecting"
-                  ? "Cancel Retry"
-                  : "Disconnect"}
+            {status === "connected" || status === "reconnecting" ? (
+              <button className="disconnect-button" onClick={handleDisconnect}>
+                {status === "reconnecting" ? "Cancel Retry" : "Disconnect"}
               </button>
             ) : (
               <button
                 onClick={handleConnect}
                 disabled={status === "connecting"}
               >
-                {status === "connecting"
-                  ? "Connecting..."
-                  : "Connect"}
+                {status === "connecting" ? "Connecting..." : "Connect"}
               </button>
             )}
           </div>
         </div>
 
-        <div
-          className={`status-message ${status}`}
-          role="status"
-        >
+        <div className={`status-message ${status}`} role="status">
           {status === "idle"
             ? "PLC bağlantısı bekleniyor."
             : status === "reconnecting"
@@ -294,16 +306,12 @@ function App() {
         <div className="metrics">
           <div className="metric-card">
             <span>Status</span>
-            <strong className={status}>
-              {STATUS_LABELS[status]}
-            </strong>
+            <strong className={status}>{STATUS_LABELS[status]}</strong>
           </div>
 
           <div className="metric-card">
             <span>Latency</span>
-            <strong>
-              {latency !== null ? `${latency} ms` : "—"}
-            </strong>
+            <strong>{latency !== null ? `${latency} ms` : "—"}</strong>
           </div>
 
           <div className="metric-card">
@@ -317,21 +325,14 @@ function App() {
             <span>Last Heartbeat</span>
 
             <strong>
-              {lastHeartbeat
-                ? lastHeartbeat.toLocaleTimeString()
-                : "—"}
+              {lastHeartbeat ? lastHeartbeat.toLocaleTimeString() : "—"}
             </strong>
 
-            <small>
-              Heartbeat interval: 3 seconds
-            </small>
+            <small>Heartbeat interval: 3 seconds</small>
           </div>
 
           <div className="simulation-controls">
-            <span>
-              PLC Availability:{" "}
-              {plcAvailable ? "ON" : "OFF"}
-            </span>
+            <span>PLC Availability: {plcAvailable ? "ON" : "OFF"}</span>
 
             <button
               className={`simulation-button ${
@@ -340,9 +341,7 @@ function App() {
               onClick={handleTogglePlcAvailability}
               disabled={status === "connecting"}
             >
-              {plcAvailable
-                ? "Simulate Failure"
-                : "Restore PLC"}
+              {plcAvailable ? "Simulate Failure" : "Restore PLC"}
             </button>
           </div>
         </div>
@@ -353,9 +352,7 @@ function App() {
               type="checkbox"
               checked={autoReconnect}
               disabled={status === "reconnecting"}
-              onChange={(event) =>
-                setAutoReconnect(event.target.checked)
-              }
+              onChange={(event) => setAutoReconnect(event.target.checked)}
             />
             Auto Reconnect
           </label>
@@ -363,6 +360,43 @@ function App() {
           <span>
             Failed Retries: {retryCount}/{MAX_RETRIES}
           </span>
+        </div>
+
+        <div className="logs-panel">
+          <div className="logs-header">
+            <div>
+              <h3>Connection Logs</h3>
+              <small>{logs.length} events recorded</small>
+            </div>
+
+            <button
+              className="clear-logs-button"
+              onClick={clearLogs}
+              disabled={logs.length === 0}
+            >
+              Clear Logs
+            </button>
+          </div>
+
+          <div className="logs-list">
+            {logs.length === 0 ? (
+              <p className="empty-logs">No connection events recorded yet.</p>
+            ) : (
+              [...logs].reverse().map((log) => (
+                <div className="log-entry" key={log.id}>
+                  <time className="log-time">
+                    {log.timestamp.toLocaleTimeString()}
+                  </time>
+
+                  <span className={`log-level ${log.level.toLowerCase()}`}>
+                    {log.level}
+                  </span>
+
+                  <span className="log-message">{log.message}</span>
+                </div>
+              ))
+            )}
+          </div>
         </div>
 
         <footer className="card-footer">
