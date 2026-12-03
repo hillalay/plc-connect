@@ -59,7 +59,7 @@ export async function connectToPlc(
   const simulatedDelay = 100 + Math.random() * 100
 
   await new Promise<void>((resolve) => {
-    window.setTimeout(resolve, simulatedDelay)
+    setTimeout(resolve, simulatedDelay)
   })
 
   const latencyMs = Math.round(performance.now() - startTime)
