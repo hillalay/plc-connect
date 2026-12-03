@@ -1,83 +1,98 @@
 
-const PLC_IP = '192.168.1.166'
+const PLC_IP = "192.168.1.166";
+const DEFAULT_TIMEOUT_MS = 3000;
+const TIMEOUT_IP = "192.168.1.99";
 
 export type PlcConnectionResult =
   | {
-      success: true
-      ip: string
-      latencyMs: number
+      success: true;
+      ip: string;
+      latencyMs: number;
     }
   | {
-      success: false
-      ip: string
-      latencyMs: number | null
-      message: string
-    }
+      success: false;
+      ip: string;
+      latencyMs: number | null;
+      message: string;
+    };
 
-// Girilen adresin geçerli bir IPv4 olup olmadığını kontrol eder.
 export function isValidIPv4(ip: string): boolean {
-  const parts = ip.split('.')
+  const parts = ip.split(".");
 
-  if (parts.length !== 4) return false
+  if (parts.length !== 4) return false;
 
   return parts.every((part) => {
-    if (!/^\d{1,3}$/.test(part)) return false
+    if (!/^\d{1,3}$/.test(part)) return false;
 
-    const number = Number(part)
-    return number >= 0 && number <= 255
-  })
+    const number = Number(part);
+    return number >= 0 && number <= 255;
+  });
 }
 
-// Simüle edilmiş PLC bağlantısını gerçekleştirir.
 export async function connectToPlc(
   ipAddress: string,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<PlcConnectionResult> {
-  const targetIP = ipAddress.trim()
+  const targetIP = ipAddress.trim();
 
-  // 1. Boş giriş kontrolü
   if (!targetIP) {
     return {
       success: false,
       ip: targetIP,
       latencyMs: null,
-      message: 'Lütfen bir IP adresi girin.',
-    }
+      message: "Lütfen bir IP adresi girin.",
+    };
   }
 
-  // 2. IP format kontrolü
   if (!isValidIPv4(targetIP)) {
     return {
       success: false,
       ip: targetIP,
       latencyMs: null,
-      message: 'Geçersiz IP adresi. Örnek: 192.168.1.166',
-    }
+      message: "Geçersiz IP adresi. Örnek: 192.168.1.166",
+    };
   }
 
-  // 3. Bağlantı gecikmesini simüle et
-  const startTime = performance.now()
-  const simulatedDelay = 100 + Math.random() * 100
+  const startTime = performance.now();
 
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, simulatedDelay)
-  })
+  const simulatedDelay =
+    targetIP === TIMEOUT_IP
+      ? 5000
+      :100+Math.random()*180;
 
-  const latencyMs = Math.round(performance.now() - startTime)
+  return new Promise<PlcConnectionResult>((resolve) => {
+    const connectionTimer = setTimeout(() => {
+      clearTimeout(timeoutTimer);
 
-  // 4. PLC IP adresini kontrol et
-  if (targetIP === PLC_IP) {
-    return {
-      success: true,
-      ip: targetIP,
-      latencyMs,
-    }
-  }
+      const latencyMs = Math.round(
+        performance.now() - startTime,
+      );
 
-  // 5. PLC bulunamadı
-  return {
-    success: false,
-    ip: targetIP,
-    latencyMs,
-    message: `Bağlantı başarısız: ${targetIP} yanıt vermiyor.`,
-  }
+      if (targetIP === PLC_IP) {
+        resolve({
+          success: true,
+          ip: targetIP,
+          latencyMs,
+        });
+      } else {
+        resolve({
+          success: false,
+          ip: targetIP,
+          latencyMs,
+          message: `Bağlantı başarısız: ${targetIP} adresinde PLC bulunamadı.`,
+        });
+      }
+    }, simulatedDelay);
+
+    const timeoutTimer = setTimeout(() => {
+      clearTimeout(connectionTimer);
+
+      resolve({
+        success: false,
+        ip: targetIP,
+        latencyMs: null,
+        message: `Bağlantı zaman aşımına uğradı: ${targetIP} yanıt vermiyor.`,
+      });
+    }, timeoutMs);
+  });
 }
