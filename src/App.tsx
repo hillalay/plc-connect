@@ -1,122 +1,117 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+
+import { useEffect, useState } from 'react'
 import './App.css'
 
+type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
+
+const PLC_IP = '192.168.1.166'
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [ipAddress, setIpAddress] = useState(PLC_IP)
+  const [status, setStatus] = useState<ConnectionStatus>('idle')
+  const [message, setMessage] = useState('')
+  const [latency, setLatency] = useState<number | null>(null)
+  const [loopCount, setLoopCount] = useState(0)
+
+  useEffect(() => {
+    if (status !== 'connected') return
+
+    const interval = window.setInterval(() => {
+      setLoopCount((previous) => previous + 1)
+    }, 1000)
+
+    return () => window.clearInterval(interval)
+  }, [status])
+
+  const handleConnect = () => {
+    setStatus('connecting')
+    setMessage('')
+    setLatency(null)
+    setLoopCount(0)
+
+    window.setTimeout(() => {
+      if (ipAddress.trim() === PLC_IP) {
+        setStatus('connected')
+        setMessage(`PLC bağlantısı başarılı: ${PLC_IP}`)
+        setLatency(12)
+      } else {
+        setStatus('error')
+        setMessage(`Bağlantı başarısız: ${ipAddress || 'IP adresi'} yanıt vermiyor.`)
+      }
+    }, 800)
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <main className="app-container">
+      <section className="connection-card">
+        <header className="app-header">
+          <div className="brand-icon">PLC</div>
+          <div>
+            <h1>PLC Connect</h1>
+            <p>Industrial Connection Simulator</p>
+          </div>
+          <span className="simulation-badge">SIMULATION</span>
+        </header>
+
+        <div className="form-section">
+          <label htmlFor="plc-ip">PLC IP Address</label>
+
+          <div className="input-group">
+            <input
+              id="plc-ip"
+              type="text"
+              value={ipAddress}
+              onChange={(event) => setIpAddress(event.target.value)}
+              placeholder="192.168.1.166"
+              disabled={status === 'connecting'}
+            />
+
+            <button
+              onClick={handleConnect}
+              disabled={status === 'connecting'}
+            >
+              {status === 'connecting' ? 'Connecting...' : 'Connect'}
+            </button>
+          </div>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
+
+        <div className={`status-message ${status}`}>
+          {status === 'idle' && 'PLC bağlantısı bekleniyor.'}
+          {status === 'connecting' && 'PLC bağlantısı kuruluyor...'}
+          {(status === 'connected' || status === 'error') && message}
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+
+        <div className="metrics">
+          <div className="metric-card">
+            <span>Status</span>
+            <strong className={status}>
+              {status === 'connected' ? 'ONLINE' :
+               status === 'connecting' ? 'CONNECTING' :
+               status === 'error' ? 'OFFLINE' : '—'}
+            </strong>
+          </div>
+
+          <div className="metric-card">
+            <span>Latency</span>
+            <strong>
+              {latency !== null ? `${latency} ms` : '—'}
+            </strong>
+          </div>
+
+          <div className="metric-card">
+            <span>Loop Counter</span>
+            <strong>{loopCount}</strong>
+          </div>
+        </div>
+
+        <footer className="card-footer">
+          <span>PLC Simulator</span>
+          <span>React + TypeScript</span>
+        </footer>
       </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    </main>
   )
 }
 
 export default App
+
