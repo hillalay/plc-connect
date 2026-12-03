@@ -1,45 +1,65 @@
 
-import { useEffect, useState } from 'react'
-import { connectToPlc } from './services/plcSimulation'
-import './App.css'
+import { useEffect, useState } from "react";
+import { connectToPlc } from "./services/plcSimulation";
+import "./App.css";
 
-type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
+type ConnectionStatus =
+  | "idle"
+  | "connecting"
+  | "connected"
+  | "disconnected"
+  | "error";
 
 function App() {
-  const [ipAddress, setIpAddress] = useState('192.168.1.166')
-  const [status, setStatus] = useState<ConnectionStatus>('idle')
-  const [message, setMessage] = useState('')
-  const [latency, setLatency] = useState<number | null>(null)
-  const [loopCount, setLoopCount] = useState(0)
+  const [ipAddress, setIpAddress] = useState("192.168.1.166");
+  const [status, setStatus] = useState<ConnectionStatus>("idle");
+  const [message, setMessage] = useState("");
+  const [latency, setLatency] = useState<number | null>(null);
+  const [loopCount, setLoopCount] = useState(0);
 
   useEffect(() => {
-    if (status !== 'connected') return
+    if (status !== "connected") return;
 
     const interval = window.setInterval(() => {
-      setLoopCount((previous) => previous + 1)
-    }, 1000)
+      setLoopCount((previous) => previous + 1);
+    }, 1000);
 
-    return () => window.clearInterval(interval)
-  }, [status])
+    return () => window.clearInterval(interval);
+  }, [status]);
 
   const handleConnect = async () => {
-    setStatus('connecting')
-    setMessage('PLC bağlantısı kuruluyor...')
-    setLatency(null)
-    setLoopCount(0)
+    if (status === "connecting" || status === "connected") return;
 
-    const result = await connectToPlc(ipAddress)
+    setStatus("connecting");
+    setMessage("PLC bağlantısı kuruluyor...");
+    setLatency(null);
+    setLoopCount(0);
 
-    setLatency(result.latencyMs)
+    try {
+      const result = await connectToPlc(ipAddress);
 
-    if (result.success) {
-      setStatus('connected')
-      setMessage(`PLC bağlantısı başarılı: ${result.ip}`)
-    } else {
-      setStatus('error')
-      setMessage(result.message)
+      setLatency(result.latencyMs);
+
+      if (result.success) {
+        setStatus("connected");
+        setMessage(`PLC bağlantısı başarılı: ${result.ip}`);
+      } else {
+        setStatus("error");
+        setMessage(result.message);
+      }
+    } catch {
+      setStatus("error");
+      setLatency(null);
+      setMessage("Beklenmeyen bir bağlantı hatası oluştu.");
     }
-  }
+  };
+
+  const handleDisconnect = () => {
+    setStatus("disconnected");
+    setMessage("PLC bağlantısı kesildi.");
+    setLatency(null);
+    setLoopCount(0);
+  };
 
   return (
     <main className="app-container">
@@ -65,45 +85,60 @@ function App() {
               value={ipAddress}
               onChange={(event) => setIpAddress(event.target.value)}
               placeholder="192.168.1.166"
-              disabled={status === 'connecting'}
+              disabled={
+                status === "connecting" ||
+                status === "connected"
+              }
             />
 
-            <button
-              onClick={handleConnect}
-              disabled={status === 'connecting'}
-            >
-              {status === 'connecting'
-                ? 'Connecting...'
-                : status === 'connected'
-                  ? 'Reconnect'
-                  : 'Connect'}
-            </button>
+            {status === "connected" ? (
+              <button
+                className="disconnect-button"
+                onClick={handleDisconnect}
+              >
+                Disconnect
+              </button>
+            ) : (
+              <button
+                onClick={handleConnect}
+                disabled={status === "connecting"}
+              >
+                {status === "connecting"
+                  ? "Connecting..."
+                  : "Connect"}
+              </button>
+            )}
           </div>
         </div>
 
-        <div className={`status-message ${status}`}>
-          {status === 'idle' && 'PLC bağlantısı bekleniyor.'}
-          {status !== 'idle' && message}
+        <div
+          className={`status-message ${status}`}
+          role="status"
+        >
+          {status === "idle"
+            ? "PLC bağlantısı bekleniyor."
+            : message}
         </div>
 
         <div className="metrics">
           <div className="metric-card">
             <span>Status</span>
             <strong className={status}>
-              {status === 'connected'
-                ? 'ONLINE'
-                : status === 'connecting'
-                  ? 'CONNECTING'
-                  : status === 'error'
-                    ? 'OFFLINE'
-                    : '—'}
+              {status === "connected"
+                ? "ONLINE"
+                : status === "connecting"
+                  ? "CONNECTING"
+                  : status === "error" ||
+                      status === "disconnected"
+                    ? "OFFLINE"
+                    : "—"}
             </strong>
           </div>
 
           <div className="metric-card">
             <span>Latency</span>
             <strong>
-              {latency !== null ? `${latency} ms` : '—'}
+              {latency !== null ? `${latency} ms` : "—"}
             </strong>
           </div>
 
@@ -119,7 +154,7 @@ function App() {
         </footer>
       </section>
     </main>
-  )
+  );
 }
 
-export default App
+export default App;

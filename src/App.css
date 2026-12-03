@@ -186,3 +186,24 @@
     grid-template-columns: 1fr;
   }
 }
+.input-group .disconnect-button {
+  background: #dc2626;
+}
+
+.input-group .disconnect-button:hover {
+  background: #b91c1c;
+}
+
+.status-message.disconnected {
+  background: #293244;
+  color: #aab5ca;
+}
+
+.metric-card strong.disconnected {
+  color: #94a3b8;
+}
+
+.input-group input:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
