@@ -1,32 +1,17 @@
 
 import { useEffect, useState } from 'react'
+import { connectToPlc } from './services/plcSimulation'
 import './App.css'
 
 type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
 
-const PLC_IP = '192.168.1.166'
-
-function isValidIPv4(ip: string): boolean {
-  const parts = ip.split('.')
-
-  if (parts.length !== 4) return false
-
-  return parts.every((part) => {
-    if (!/^\d{1,3}$/.test(part)) return false
-
-    const number = Number(part)
-    return number >= 0 && number <= 255
-  })
-}
-
 function App() {
-  const [ipAddress, setIpAddress] = useState(PLC_IP)
+  const [ipAddress, setIpAddress] = useState('192.168.1.166')
   const [status, setStatus] = useState<ConnectionStatus>('idle')
   const [message, setMessage] = useState('')
   const [latency, setLatency] = useState<number | null>(null)
   const [loopCount, setLoopCount] = useState(0)
 
-  // PLC online olduğunda döngü sayacını başlat.
   useEffect(() => {
     if (status !== 'connected') return
 
@@ -34,53 +19,25 @@ function App() {
       setLoopCount((previous) => previous + 1)
     }, 1000)
 
-    // Bağlantı değiştiğinde veya component kaldırıldığında interval temizlenir.
     return () => window.clearInterval(interval)
   }, [status])
 
   const handleConnect = async () => {
-    const targetIP = ipAddress.trim()
-
-    // Boş IP kontrolü
-    if (!targetIP) {
-      setStatus('error')
-      setMessage('Lütfen bir IP adresi girin.')
-      setLatency(null)
-      return
-    }
-
-    // IPv4 format kontrolü
-    if (!isValidIPv4(targetIP)) {
-      setStatus('error')
-      setMessage('Geçersiz IP adresi. Örnek: 192.168.1.166')
-      setLatency(null)
-      return
-    }
-
-    // Bağlantı işlemini başlat
     setStatus('connecting')
     setMessage('PLC bağlantısı kuruluyor...')
     setLatency(null)
     setLoopCount(0)
 
-    // Simüle edilen yanıt süresini ölç
-    const startTime = performance.now()
-    const simulatedDelay = 100 + Math.random() * 100
+    const result = await connectToPlc(ipAddress)
 
-    await new Promise((resolve) =>
-      window.setTimeout(resolve, simulatedDelay)
-    )
+    setLatency(result.latencyMs)
 
-    const elapsedTime = Math.round(performance.now() - startTime)
-    setLatency(elapsedTime)
-
-    // PLC IP kontrolü
-    if (targetIP === PLC_IP) {
+    if (result.success) {
       setStatus('connected')
-      setMessage(`PLC bağlantısı başarılı: ${targetIP}`)
+      setMessage(`PLC bağlantısı başarılı: ${result.ip}`)
     } else {
       setStatus('error')
-      setMessage(`Bağlantı başarısız: ${targetIP} yanıt vermiyor.`)
+      setMessage(result.message)
     }
   }
 
@@ -126,8 +83,7 @@ function App() {
 
         <div className={`status-message ${status}`}>
           {status === 'idle' && 'PLC bağlantısı bekleniyor.'}
-          {status === 'connecting' && message}
-          {(status === 'connected' || status === 'error') && message}
+          {status !== 'idle' && message}
         </div>
 
         <div className="metrics">
