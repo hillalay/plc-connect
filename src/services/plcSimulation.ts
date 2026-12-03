@@ -1,4 +1,3 @@
-
 const PLC_IP = "192.168.1.166";
 const DEFAULT_TIMEOUT_MS = 3000;
 const TIMEOUT_IP = "192.168.1.99";
@@ -56,19 +55,15 @@ export async function connectToPlc(
   const startTime = performance.now();
 
   const simulatedDelay =
-    targetIP === TIMEOUT_IP
-      ? 5000
-      :100+Math.random()*180;
+    targetIP === TIMEOUT_IP ? 5000 : 100 + Math.random() * 180;
 
   return new Promise<PlcConnectionResult>((resolve) => {
     const connectionTimer = setTimeout(() => {
       clearTimeout(timeoutTimer);
 
-      const latencyMs = Math.round(
-        performance.now() - startTime,
-      );
+      const latencyMs = Math.round(performance.now() - startTime);
 
-      if (targetIP === PLC_IP) {
+      if (targetIP === PLC_IP && isPlcAvailable) {
         resolve({
           success: true,
           ip: targetIP,
@@ -95,4 +90,46 @@ export async function connectToPlc(
       });
     }, timeoutMs);
   });
+}
+
+export type HeartbeatResult =
+  | {
+      success: true;
+      latencyMs: number;
+    }
+  | {
+      success: false;
+      latencyMs: null;
+      message: string;
+    };
+
+let isPlcAvailable = true;
+
+export function setPlcAvailability(available: boolean): void {
+  isPlcAvailable = available;
+}
+
+export async function checkHeartbeat(
+  ipAddress: string,
+): Promise<HeartbeatResult> {
+  const startTime = performance.now();
+
+  const simulatedDelay = 100 + Math.random() * 100;
+
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, simulatedDelay);
+  });
+
+  if (ipAddress.trim() !== PLC_IP || !isPlcAvailable) {
+    return {
+      success: false,
+      latencyMs: null,
+      message: "Heartbeat başarısız: PLC yanıt vermiyor.",
+    };
+  }
+
+  return {
+    success: true,
+    latencyMs: Math.round(performance.now() - startTime),
+  };
 }
